@@ -1,5 +1,9 @@
 # WebcamDance
 
+```
+.venv/bin/python -m webcamdance              # lancer le jeu (--fullscreen pour le plein écran)
+```
+
 Jeu de danse à la webcam, de 1 à 4 joueurs (ou en groupe jusqu'à 8), sans manette ni capteur : on danse face à l'écran en imitant
 le ou les danseurs d'une vidéo, et le jeu note chaque mouvement.
 
