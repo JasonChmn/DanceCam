@@ -65,10 +65,11 @@ def ffmpeg_exe():
         import imageio_ffmpeg
         return imageio_ffmpeg.get_ffmpeg_exe()
     except Exception:
-        exe = shutil.which("ffmpeg")
-        if not exe:
-            raise RuntimeError("ffmpeg introuvable (pip install imageio-ffmpeg)")
-        return exe
+        pass                      # repli : ffmpeg du système
+    exe = shutil.which("ffmpeg")
+    if not exe:
+        raise RuntimeError("ffmpeg introuvable (pip install imageio-ffmpeg)")
+    return exe
 
 
 # deno (moteur JS requis par yt-dlp pour YouTube, installé par pip dans le venv) : le dossier

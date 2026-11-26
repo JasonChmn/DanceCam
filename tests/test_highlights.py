@@ -42,3 +42,13 @@ def test_fenetre_dans_l_enregistrement():
     cfg = Config()
     wins = pick_windows([_player([0.5] * 40)], cfg, 5, 2.0, 20.0)
     assert all(w["a"] >= 2.0 and w["b"] <= 20.0 for w in wins)
+
+
+def test_debut_de_danse_ecarte():
+    cfg = Config()
+    p = cfg.move_period
+    notes = [None] * 8 + [0.1] * 6 + [0.6] * 40   # intro, puis mise en place ratée
+    notes[30:37] = [0.3] * 7
+    wins = pick_windows([_player(notes)], cfg, 5, 0.0, 100.0)
+    assert all(w["a"] >= 8 * p + cfg.highlight_skip_start - 1e-9 for w in wins)
+    assert wins[1]["a"] == 30 * p

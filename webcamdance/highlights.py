@@ -122,12 +122,20 @@ def pick_windows(scores, cfg, seconds, t_min, t_max):
     # move retenu si au moins la moitié des joueurs y ont été jugés (sinon : quelqu'un hors champ)
     team = np.where(cnt >= max(1, (n + 1) // 2), np.nansum(vals, 1) / np.maximum(cnt, 1), np.nan)
     k = max(1, int(round(seconds / p)))
-    wins = []
-    for w in range(0, M - k + 1):
-        seg = team[w:w + k]
-        a, b = w * p, (w + k) * p
-        if np.isfinite(seg).mean() >= 0.7 and a >= t_min and b <= t_max:
-            wins.append((float(np.nanmean(seg)), w))
+    judged = np.flatnonzero(np.isfinite(team))
+    if not len(judged):
+        return []
+    # début de danse écarté (joueurs encore en place) ; délai réduit si la partie est trop courte
+    for skip in (cfg.highlight_skip_start, cfg.highlight_skip_start / 2, 0.0):
+        start = max(t_min, judged[0] * p + skip)
+        wins = []
+        for w in range(0, M - k + 1):
+            seg = team[w:w + k]
+            a, b = w * p, (w + k) * p
+            if np.isfinite(seg).mean() >= 0.7 and a >= start - 1e-9 and b <= t_max:
+                wins.append((float(np.nanmean(seg)), w))
+        if wins:
+            break
     if not wins:
         return []
     best = max(wins)
