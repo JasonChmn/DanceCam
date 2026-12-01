@@ -1,8 +1,11 @@
-"""Highlights de fin de partie : la caméra est enregistrée pendant la partie (fichier temporaire),
-puis on montre le meilleur et le pire passage (fenêtre glissante sur les notes des moves), avec la
-musique. Chaque passage, ou la partie entière, peut être gardé en MP4 compact (caméra brute + musique)
-dans clips/. La vidéo temporaire est effacée à la fin de la partie dans tous les cas."""
+"""Highlights de fin de partie : la caméra et le haut de l'écran de jeu (chorégraphie, étiquettes
+des coachs, pictos) sont enregistrés pendant la partie (fichiers temporaires), puis on montre le
+meilleur et le pire passage (fenêtre glissante sur les notes des moves), avec la musique. Chaque
+passage, ou la partie entière, peut être gardé en MP4 compact dans clips/ : écran de jeu en haut,
+caméra avec les jugements des joueurs en bas, musique. Les vidéos temporaires sont effacées à la
+fin de la partie dans tous les cas."""
 import os
+import queue
 import subprocess
 import threading
 import time
@@ -17,6 +20,7 @@ from .media import ffmpeg_exe
 
 REC_W = 960                 # largeur de l'enregistrement (16:9 -> 960x540)
 SHOW, FADE = 0.6, 0.3       # durée d'affichage d'un jugement incrusté, puis fondu (s)
+SCR_FPS = 30                # cadence de capture de l'écran de jeu
 
 
 def tmp_dir(song):
@@ -34,7 +38,8 @@ def clean_tmp(song):
 
 class Recorder(threading.Thread):
     """Enregistre chaque nouvelle image caméra (960 px de large, MPEG-4) dans un fichier temporaire.
-    Lit cam.latest() en continu : ne touche pas au thread caméra ni à la boucle de jeu."""
+    Lit cam.latest() en continu : ne touche pas au thread caméra ni à la boucle de jeu.
+    Écrit aussi les captures du haut de l'écran déposées par la boucle de jeu (add_screen)."""
 
     def __init__(self, cam, song):
         super().__init__(daemon=True, name="recorder")
@@ -49,6 +54,13 @@ class Recorder(threading.Thread):
         self.heads = []                     # (temps chanson, [(x, y) haut de tête | None] par joueur)
         self.savers = []                    # threads d'export en cours
         self.readers = []                   # lecteurs ouverts sur le fichier (fermés avant de l'effacer)
+        self.scr_path = self.path.with_name(self.path.stem + "_ecran.mp4")
+        self.scr_size = None                # taille d'enregistrement de l'écran (fixée à la 1re capture)
+        self.scr_t = []                     # temps chanson de chaque capture d'écran écrite
+        self._scr_q = queue.Queue(maxsize=4)
+        self._scr_next = -1e9
+        self._scr_writer = None
+        self._scr_off = False
         self._halt = False
         self._writer = cv2.VideoWriter(str(self.path), cv2.VideoWriter_fourcc(*"mp4v"), 30, self.size)
         if not self._writer.isOpened():
@@ -58,6 +70,7 @@ class Recorder(threading.Thread):
         last = None
         try:
             while not self._halt:
+                self._write_screens()
                 fid, f, t = self.cam.latest()
                 if fid == last or f is None:
                     time.sleep(0.004)
@@ -65,10 +78,45 @@ class Recorder(threading.Thread):
                 last = fid
                 self._writer.write(cv2.resize(f, self.size, interpolation=cv2.INTER_AREA))
                 self.tcap.append(t)
+            self._write_screens()
         except Exception as e:      # disque plein… : pas de highlights, la partie continue
             print(f"[highlights] enregistrement interrompu : {e}")
         finally:
             self._writer.release()
+            if self._scr_writer is not None:
+                self._scr_writer.release()
+
+    def add_screen(self, surf, rect, t):
+        """Appelé par la boucle de jeu : copie la zone rect de l'écran (au plus SCR_FPS fois par seconde
+        de chanson). Seule la copie brute se fait ici ; réduction et écriture dans le thread."""
+        if self._scr_off or t < self._scr_next or self._scr_q.full():
+            return
+        r = rect.clip(surf.get_rect())
+        if r.w < 16 or r.h < 16:
+            return
+        self._scr_next = t + 1 / SCR_FPS - 0.002
+        self._scr_q.put_nowait((t, r.size, pygame.image.tobytes(surf.subsurface(r), "RGB")))
+
+    def _write_screens(self):
+        while not self._scr_off:
+            try:
+                t, (w, h), buf = self._scr_q.get_nowait()
+            except queue.Empty:
+                return
+            try:
+                if self._scr_writer is None:
+                    self.scr_size = (REC_W, int(round(REC_W * h / w / 2)) * 2)
+                    self._scr_writer = cv2.VideoWriter(str(self.scr_path), cv2.VideoWriter_fourcc(*"mp4v"),
+                                                       SCR_FPS, self.scr_size)
+                    if not self._scr_writer.isOpened():
+                        raise RuntimeError(f"écriture vidéo impossible ({self.scr_path})")
+                img = np.frombuffer(buf, np.uint8).reshape(h, w, 3)
+                img = cv2.resize(img, self.scr_size, interpolation=cv2.INTER_AREA)
+                self._scr_writer.write(cv2.cvtColor(img, cv2.COLOR_RGB2BGR))
+                self.scr_t.append(t)
+            except Exception as e:  # sans écran de jeu, l'export garde la caméra seule
+                print(f"[highlights] capture de l'écran interrompue : {e}")
+                self._scr_off = True
 
     def stop(self):
         self._halt = True
@@ -97,10 +145,11 @@ class Recorder(threading.Thread):
             time.sleep(0.05)
         for r in self.readers:              # Windows : un fichier ouvert ne peut pas être effacé
             r.close()
-        try:
-            self.path.unlink(missing_ok=True)
-        except OSError as e:                # effacé au début de la prochaine partie
-            print(f"[highlights] vidéo temporaire non effacée : {e}")
+        for f in (self.path, self.scr_path):
+            try:
+                f.unlink(missing_ok=True)
+            except OSError as e:            # effacé au début de la prochaine partie
+                print(f"[highlights] vidéo temporaire non effacée : {e}")
 
 
 def _label(cfg, s):
@@ -172,6 +221,10 @@ class Highlights:
                      for sc in scores]
         self.judg_t = [np.array([t for t, _ in j]) for j in self.judg]
         self.head_t = np.array([t for t, _ in rec.heads]) if rec.heads else np.zeros(0)
+        # écran de jeu (haut de l'export) ; absent ou trop court : export caméra seule
+        m = len(rec.scr_t)
+        self.scr_st = np.maximum.accumulate(np.array(rec.scr_t[:m])) if m >= 30 else None
+        self.out_size = (self.size[0], self.size[1] + (rec.scr_size[1] if self.scr_st is not None else 0))
         self.saved = {}         # clé -> "saving" | "saved" | "error"
         for c in self.clips:
             c["poster"] = self._frame_at(c["a"] + 0.5)
@@ -187,6 +240,9 @@ class Highlights:
         ok, f = cap.read()
         cap.release()
         return f if ok else None
+
+    def scr_index(self, s):
+        return int(np.clip(np.searchsorted(self.scr_st, s, side="right") - 1, 0, len(self.scr_st) - 1))
 
     def reader(self, a):
         r = _SeqReader(self.rec.path, self.index(a))
@@ -212,8 +268,7 @@ class Highlights:
             if age > SHOW + FADE:
                 continue
             alpha = 255 if age < SHOW else int(255 * (1 - (age - SHOW) / FADE))
-            label = jl[j][1]
-            img = hud.tag_surface(f"P{p + 1} {label}", 15, hud.JUDGE_COL.get(label, (255, 255, 255)))
+            img = _judge_tag(p, jl[j][1])
             x, y = rect.x + heads[p][0] * k, rect.y + heads[p][1] * k
             r = img.get_rect(midbottom=(int(x), int(y - hud.px(4))))
             if r.top < rect.top:                   # tête en haut de l'image : à côté, pas sur le visage
@@ -242,24 +297,40 @@ class Highlights:
         self.rec.savers.append(th)
         th.start()
 
+    def _labelled(self, f, s):
+        """Copie de l'image caméra avec les jugements incrustés (comme à l'écran)."""
+        h, w = f.shape[:2]
+        buf = bytearray(f.tobytes())
+        surf = pygame.image.frombuffer(buf, (w, h), "BGR")
+        self.overlays(surf, s, surf.get_rect())
+        return np.frombuffer(buf, np.uint8).reshape(h, w, 3)
+
     def _encode(self, key, a, b, out):
         part = out.with_suffix(".part.mp4")
-        w, h = self.size
+        w, h = self.out_size
         cmd = [ffmpeg_exe(), "-y", "-loglevel", "error",
                "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{w}x{h}", "-r", "30", "-i", "-",
                "-ss", f"{a:.3f}", "-t", f"{b - a:.3f}", "-i", str(self.audio),
                "-map", "0:v", "-map", "1:a", "-c:v", "libx264", "-preset", "veryfast", "-crf", "26",
                "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k", "-shortest", "-movflags", "+faststart",
                str(part)]
-        proc = rd = None
+        proc = rd = rs = None
         try:
             proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                                     creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
             rd = _SeqReader(self.rec.path, self.index(a))
+            if self.scr_st is not None:
+                rs = _SeqReader(self.rec.scr_path, self.scr_index(a))
+                blank = np.zeros((self.rec.scr_size[1], w, 3), np.uint8)
             for s in np.arange(a, b, 1 / 30):
                 f = rd.get(self.index(s))
-                if f is not None:
-                    proc.stdin.write(f.tobytes())
+                if f is None:
+                    continue
+                f = self._labelled(f, s)
+                if rs is not None:          # écran de jeu en haut, caméra en bas
+                    g = rs.get(self.scr_index(s))
+                    f = np.vstack((blank if g is None else g, f))
+                proc.stdin.write(f.tobytes())
             proc.stdin.close()
             if proc.wait() != 0:
                 raise RuntimeError(f"ffmpeg a échoué ({proc.returncode})")
@@ -277,8 +348,27 @@ class Highlights:
             except OSError:
                 pass
         finally:
-            if rd is not None:
-                rd.close()
+            for r in (rd, rs):
+                if r is not None:
+                    r.close()
+
+
+_jtags = {}
+
+
+def _judge_tag(p, label):
+    """« P1 » couleur du joueur + « GOOD » couleur du jugement, en une seule étiquette (cache)."""
+    key = (p, label, hud.U)
+    if key not in _jtags:
+        a = hud.tag_surface(f"P{p + 1}", 15, hud.pcolor(p))
+        b = hud.tag_surface(label, 15, hud.JUDGE_COL.get(label, (255, 255, 255)))
+        ov = hud.px(5)                      # chevauchement des marges : un espace entre les deux
+        out = pygame.Surface((a.get_width() + b.get_width() - ov, max(a.get_height(), b.get_height())),
+                             pygame.SRCALPHA)
+        out.blit(a, (0, 0))
+        out.blit(b, (a.get_width() - ov, 0))
+        _jtags[key] = out
+    return _jtags[key]
 
 
 class _SeqReader:

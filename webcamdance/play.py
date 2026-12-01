@@ -750,6 +750,8 @@ def _run_game(disp, sess, song, n, log_path, started):
                                       cfg.kpt_conf, ccolors, skel=show_coach_skel)
                 if show_pictos and state == PLAY:
                     pictos.draw(screen, vid_id / coach.fps)
+                if rec is not None and state == PLAY and clock.paused_at is None:
+                    rec.add_screen(screen, vrect, t)    # avant bande joueurs, compteurs et menus
             ci = min(max(vid_id, 0), coach.T - 1)
             waiting = [not coach.present[ci, cmap[p]] for p in range(n)]
             hud.progress(screen, min(1.0, t / meta["duration"]))
