@@ -43,6 +43,10 @@ python -m venv .venv
    GPU, crée le raccourci WebcamDance sur le Bureau, propose les diagnostics webcam / GPU.
 4. Jouer : `jouer.bat` ou le raccourci.
 
+Sans carte NVIDIA, l'installation continue (après confirmation) avec PyTorch pour processeur : la
+qualité de détection s'adapte (moyenne ou basse), les imports sont lents (mieux : importer sur un PC
+équipé et copier `songs/`).
+
 Sur 6 Go de VRAM, `import_list` fait 1 import à la fois par défaut. TensorRT : exporter le `.engine` sur
 la machine qui joue (lié au GPU), après `pip install tensorrt`.
 
@@ -91,6 +95,8 @@ Stockage : vidéo recadrée sur le bandeau des coachs, 720p H.264 (~30–40 Mo p
   fuites mémoire. À lancer sur la machine qui joue ; rapport dans `logs/qa_<date>/`.
 
 ### Réglages (webcamdance/config.py)
+- Qualité de détection (menu R) : `auto` mesure la machine au chargement du modèle et choisit haut
+  (yolo26s, 640), moyen (yolo26n, 640) ou bas (yolo26n, 480, affichage 30 i/s). `--model` l'ignore.
 - `cam_latency` / `--latency-ms` : si les jugements semblent en retard/avance.
 - `judgements` : seuils calés sur le bot (imitation parfaite ≈ 94 % PERFECT, danse fausse ≈ 74 % MISS).
 - TensorRT : `yolo export model=yolo26s-pose.pt format=engine half=True dynamic=True imgsz=960` puis

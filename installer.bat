@@ -5,13 +5,19 @@ cd /d "%~dp0"
 echo === Installation de WebcamDance ===
 echo.
 
-rem --- GPU NVIDIA ---
+rem --- GPU NVIDIA : sans carte NVIDIA, le jeu tourne sur le processeur en qualité basse ---
+set "GPU=1"
 where nvidia-smi >nul 2>&1
-if errorlevel 1 (
-    echo [!] Pilote NVIDIA introuvable. Installe le pilote GeForce depuis nvidia.com, puis relance.
-    goto :fin_erreur
+if errorlevel 1 set "GPU=0"
+if "%GPU%"=="1" (
+    nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv,noheader
+) else (
+    echo [!] Pas de carte NVIDIA détectée, ou pilote absent.
+    echo     Carte NVIDIA présente : installe le pilote GeForce depuis nvidia.com, puis relance.
+    echo     Sinon le jeu tourne sur le processeur : jouable sur un PC récent, imports de chansons lents.
+    choice /c ON /m "Continuer sans carte NVIDIA"
+    if errorlevel 2 goto :fin_erreur
 )
-nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv,noheader
 echo.
 
 rem --- uv : installe Python 3.11 et les paquets, rien à installer à la main ---
@@ -30,22 +36,29 @@ if not exist ".venv\Scripts\python.exe" (
 )
 set "PY=.venv\Scripts\python.exe"
 
-echo Installation de PyTorch CUDA, quelques Go à télécharger...
-uv pip install --python %PY% torch torchvision --index-url https://download.pytorch.org/whl/cu124
+if "%GPU%"=="1" (
+    echo Installation de PyTorch CUDA, quelques Go à télécharger...
+    uv pip install --python %PY% torch torchvision --index-url https://download.pytorch.org/whl/cu124
+) else (
+    echo Installation de PyTorch pour processeur...
+    uv pip install --python %PY% torch torchvision --index-url https://download.pytorch.org/whl/cpu
+)
 if errorlevel 1 goto :fin_erreur
 echo Installation des dépendances du jeu...
 uv pip install --python %PY% -r requirements.txt
 if errorlevel 1 goto :fin_erreur
 
 rem --- vérification CUDA ---
+if "%GPU%"=="0" goto :modeles
 %PY% -c "import torch, sys; ok = torch.cuda.is_available(); print('CUDA :', torch.cuda.get_device_name(0) if ok else 'INDISPONIBLE'); sys.exit(0 if ok else 1)"
 if errorlevel 1 (
     echo [!] PyTorch ne voit pas le GPU : mets à jour le pilote NVIDIA puis relance installer.bat.
     goto :fin_erreur
 )
 
-rem --- modèles de pose : jeu et import, téléchargés une fois ---
-%PY% -c "from ultralytics import YOLO; YOLO('yolo26s-pose.pt'); YOLO('yolo26x-pose.pt')"
+rem --- modèles de pose : jeu (qualité haute, puis moyenne/basse) et import, téléchargés une fois ---
+:modeles
+%PY% -c "from ultralytics import YOLO; YOLO('yolo26s-pose.pt'); YOLO('yolo26n-pose.pt'); YOLO('yolo26x-pose.pt')"
 if errorlevel 1 goto :fin_erreur
 
 rem --- raccourci sur le Bureau ---

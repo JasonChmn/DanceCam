@@ -243,7 +243,7 @@ def main():
     cfg = Config()
     cfg.pause_on_focus_loss = False             # test sans surveillance
     if a.model:
-        cfg.rt_model = a.model
+        cfg.rt_model, cfg.model_forced = a.model, True
     size = tuple(int(v) for v in a.window.lower().split("x")) if a.window else None
     t = time.perf_counter()
     disp = play.Display(size is None, size or (1280, 720), vsync=cfg.vsync)

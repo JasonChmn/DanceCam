@@ -29,7 +29,7 @@ from .config import Config
 from .gamelog import GameLog
 from .media import SongClock, VideoPlayer
 from .pictos import Pictos
-from .pose import PoseEstimator
+from .pose import load_realtime
 from .scoring import CoachTrack, PlayerScore, TeamScore, assign_coaches, fun_titles, group_coaches, solo_coach
 from .tracking import arms_up
 
@@ -141,7 +141,7 @@ class Session:
 
     def _load_pose(self):
         try:
-            self.pose = PoseEstimator(self.cfg.rt_model, self.cfg)
+            self.pose = load_realtime(self.cfg)
         except Exception as e:      # erreur relancée par ensure(), au lancement d'une partie
             print(f"[pose] chargement du modèle impossible : {e}")
 
@@ -188,7 +188,19 @@ class Session:
             raise RuntimeError(self.cam_error or "Webcam inaccessible")
         self._pose_thread.join()
         if self.pose is None:       # échec du préchargement : nouvel essai (l'erreur remonte ici)
-            self.pose = PoseEstimator(self.cfg.rt_model, self.cfg)
+            self.pose = load_realtime(self.cfg)
+
+    def reload_pose(self):
+        """Qualité de détection changée dans le menu : rechargement en fond, après le chargement en
+        cours (changements rapprochés : chargements enchaînés, le dernier lit le réglage final)."""
+        prev = self._pose_thread
+
+        def run():
+            prev.join()
+            self.pose, self.cfg.profile = None, ""
+            self._load_pose()
+        self._pose_thread = threading.Thread(target=run, daemon=True)
+        self._pose_thread.start()
 
     def close(self):
         with self._cond:
@@ -778,7 +790,7 @@ def _run_game(disp, sess, song, n, log_path, started):
             hud.tag(screen, "Caméra perdue : vérifie le câble (reconnexion automatique)", 26, (255, 90, 90),
                     (W // 2, H // 2 - px(120)), "center")
         pygame.display.flip()
-        tick.tick(cfg.render_fps)
+        tick.tick(min(cfg.render_fps, cfg.fps_cap) if cfg.fps_cap else cfg.render_fps)
 
     pygame.mixer.music.stop()
     if not log.f.closed:  # partie interrompue : on garde ce qui a été joué (scores vides si avant le jeu)
@@ -819,7 +831,7 @@ def main():
 def config_from_args(a):
     cfg = Config(cam_index=a.camera)
     if a.model:
-        cfg.rt_model = a.model
+        cfg.rt_model, cfg.model_forced = a.model, True
     if a.fps:
         cfg.render_fps = a.fps
     if getattr(a, "no_vsync", False):

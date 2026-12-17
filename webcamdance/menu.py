@@ -225,8 +225,10 @@ def fmt_dur(s):
 OPTIONS = [("vsync", "Synchro écran (vsync)", [True, False], "images régulières, sans saccade"),
            ("fps", "Images par seconde", [60, 30], "60 : défilement plus doux (un peu plus de CPU)"),
            ("pictos", "Pictos des mouvements à venir", [True, False], "aussi la touche P en jeu"),
-           ("hl_dur", "Durée des highlights", [5, 6, 7, 8, 9, 10], "meilleur et pire passage, en fin de partie")]
-DEFAULTS = {"vsync": True, "fps": 60, "pictos": True, "hl_dur": 5}
+           ("hl_dur", "Durée des highlights", [5, 6, 7, 8, 9, 10], "meilleur et pire passage, en fin de partie"),
+           ("quality", "Qualité de détection", ["auto", "haut", "moyen", "bas"],
+            "auto : selon la machine · bas : PC sans carte NVIDIA ou petit GPU")]
+DEFAULTS = {"vsync": True, "fps": 60, "pictos": True, "hl_dur": 5, "quality": "auto"}
 
 
 def apply_settings(cfg, settings, keep_fps=False):
@@ -237,13 +239,21 @@ def apply_settings(cfg, settings, keep_fps=False):
         cfg.highlight_seconds = min(10, max(5, int(settings.get("hl_dur", DEFAULTS["hl_dur"]))))
     except (TypeError, ValueError):     # settings.json modifié à la main
         cfg.highlight_seconds = DEFAULTS["hl_dur"]
+    q = settings.get("quality", DEFAULTS["quality"])
+    cfg.quality = q if q in ("auto", "haut", "moyen", "bas") else "auto"
     if not keep_fps:
         cfg.render_fps = int(settings.get("fps", DEFAULTS["fps"]))
 
 
-def fmt_opt(v, key=None):
+def fmt_opt(v, key=None, cfg=None):
     if isinstance(v, bool):
         return "Oui" if v else "Non"
+    if key == "quality":
+        if cfg is not None and cfg.model_forced:
+            return "modèle imposé (--model)"
+        if v == "auto":
+            return f"auto ({cfg.profile})" if cfg is not None and cfg.profile else "auto (mesure…)"
+        return v
     return f"{v} s" if key == "hl_dur" else str(v)
 
 
@@ -442,6 +452,8 @@ class Menu:
         if key == "vsync":
             self.disp.reopen(vsync=cfg.vsync)
             self._thumbs.clear()
+        elif key == "quality" and not cfg.model_forced:
+            self.sess.reload_pose()
 
     def _cycle_option(self, i, step=1):
         key, _, values, _ = OPTIONS[i]
@@ -500,7 +512,7 @@ class Menu:
             hud.text(s, label, 22, (255, 255, 255), (r.x + px(16), r.y + px(6)), shadow=False)
             hud.text(s, help_, 15, (160, 160, 180), (r.x + px(16), r.y + px(34)), bold=False, shadow=False)
             v = self.settings.get(key, DEFAULTS[key])
-            hud.text(s, fmt_opt(v, key), 22, ACCENT if v is True or v == 60 else (220, 220, 230),
+            hud.text(s, fmt_opt(v, key, self.sess.cfg), 22, ACCENT if v is True or v == 60 else (220, 220, 230),
                      (r.right - px(16), r.centery), "midright", shadow=False)
         hud.text(s, "↑/↓ choisir · Entrée changer · Échap fermer", 15, (150, 150, 170),
                  (box.centerx, box.bottom - px(14)), "midbottom", bold=False, shadow=False)

@@ -217,13 +217,14 @@ def write_links(path, links):
 
 
 def default_jobs():
-    """3 imports simultanés, 1 seul si le GPU a moins de 8 Go (chaque import charge son yolo26x)."""
+    """3 imports simultanés, 1 seul si le GPU a moins de 8 Go (chaque import charge son yolo26x)
+    ou sans carte NVIDIA (import sur le processeur, déjà très chargé par un seul)."""
     try:
         out = subprocess.run(["nvidia-smi", "--query-gpu=memory.total", "--format=csv,noheader,nounits"],
                              capture_output=True, text=True, timeout=10).stdout
         return 3 if int(out.split()[0]) >= 8000 else 1
     except Exception:
-        return 3
+        return 1
 
 
 def main():

@@ -1,5 +1,13 @@
 from dataclasses import dataclass
 
+# Qualité de détection (menu R) : modèle temps réel, entrée YOLO (solo/duo…, groupe), i/s max affichés.
+# « auto » mesure la machine au chargement : haut si yolo26s en 640 tient en AUTO_MAX_MS, sinon moyen
+# si yolo26n y tient, sinon bas (PC sans carte NVIDIA, petit GPU).
+PROFILES = {"haut": ("yolo26s-pose.pt", 640, 960, 0),
+            "moyen": ("yolo26n-pose.pt", 640, 960, 0),
+            "bas": ("yolo26n-pose.pt", 480, 640, 30)}
+AUTO_MAX_MS = 20.0      # caméra à 30 i/s = 33 ms par image : marge pour le jeu qui tourne à côté
+
 
 @dataclass
 class Config:
@@ -7,6 +15,10 @@ class Config:
     rt_model: str = "yolo26s-pose.pt"       # temps réel ; passer un .engine TensorRT si exporté
     offline_model: str = "yolo26x-pose.pt"  # extraction coach, pas de contrainte de latence
     imgsz: int = 640
+    quality: str = "auto"                   # auto | haut | moyen | bas (voir PROFILES)
+    model_forced: bool = False              # --model : profil ignoré, modèle et tailles tels quels
+    profile: str = ""                       # profil réellement appliqué (rempli au chargement du modèle)
+    fps_cap: int = 0                        # plafond d'affichage imposé par le profil (0 = aucun)
     det_conf: float = 0.35
     kpt_conf: float = 0.35                  # seuil de visibilité d'un keypoint
     # --- média ---
