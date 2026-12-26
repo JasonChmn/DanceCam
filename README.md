@@ -10,6 +10,19 @@
 .venv/bin/python -m webcamdance              # start the game (--fullscreen for full screen)
 ```
 
+<table>
+  <tr>
+    <th width="50%">🕺 1 to 4 players: one window each</th>
+    <th width="50%">🎉 5 to 8 players: team mode</th>
+  </tr>
+  <tr>
+    <td><img src="docs/interface_4_players.png" alt="Four players, each with their own window, score and combo"></td>
+    <td><img src="docs/interface_group.png" alt="Six players with a shared team score"></td>
+  </tr>
+</table>
+
+<sub>Players are demo mannequins in these two screenshots; in the game, you see yourselves through the webcam.</sub>
+
 A webcam dance game for 1 to 4 players (or a group of up to 8), with no controller or sensor: you dance in
 front of the screen, copying the dancer(s) in a video, and the game scores every move.
 
