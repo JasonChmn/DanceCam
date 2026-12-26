@@ -2,7 +2,7 @@
 des coachs, pictos) sont enregistrés pendant la partie (fichiers temporaires), puis on montre le
 meilleur et le pire passage (fenêtre glissante sur les notes des moves), avec la musique. Chaque
 passage, ou la partie entière, peut être gardé en MP4 compact dans clips/ : écran de jeu en haut,
-caméra avec les jugements des joueurs en bas, musique. Les vidéos temporaires sont effacées à la
+caméra avec squelettes et jugements des joueurs en bas, musique. Les vidéos temporaires sont effacées à la
 fin de la partie dans tous les cas."""
 import os
 import queue
@@ -18,9 +18,11 @@ import pygame
 from . import hud
 from .i18n import tr
 from .media import ffmpeg_exe
+from .skeleton import EDGES
 
 REC_W = 960                 # largeur de l'enregistrement (16:9 -> 960x540)
 SHOW, FADE = 0.6, 0.3       # durée d'affichage d'un jugement incrusté, puis fondu (s)
+SKEL_ALPHA = 110            # opacité du squelette des joueurs (0-255)
 SCR_FPS = 30                # cadence de capture de l'écran de jeu
 
 
@@ -53,6 +55,7 @@ class Recorder(threading.Thread):
         self.tcap = []                      # horodatage de capture de chaque image écrite
         self.marks = ([], [])               # (perf_counter, temps chanson) relevés par la boucle de jeu
         self.heads = []                     # (temps chanson, [(x, y) haut de tête | None] par joueur)
+        self.poses = []                     # squelettes (px enregistrement) aux mêmes instants que heads
         self.savers = []                    # threads d'export en cours
         self.readers = []                   # lecteurs ouverts sur le fichier (fermés avant de l'effacer)
         self.scr_path = self.path.with_name(self.path.stem + "_ecran.mp4")
@@ -133,6 +136,8 @@ class Recorder(threading.Thread):
             hs.append(None if ok is None or not ok.any() else
                       (float(np.median(kp[ok, 0])) * self.scale, float(kp[ok, 1].min()) * self.scale))
         self.heads.append((ts, hs))
+        self.poses.append([None if kp is None else kp * np.array([self.scale, self.scale, 1.0], np.float32)
+                           for kp in poses])
 
     def discard(self, disp=None):
         """Attend les enregistrements en cours puis efface la vidéo temporaire."""
@@ -251,10 +256,31 @@ class Highlights:
         return r
 
     # ---------------------------------------------------------------- incrustations
+    def _skeletons(self, surf, s, rect):
+        """Squelettes de la pose la plus proche de l'image caméra affichée (et non de s : la caméra est
+        légèrement en retard, le squelette glisserait devant le joueur)."""
+        t = self.st[self.index(s)]
+        i = int(np.searchsorted(self.head_t, t))
+        i = min((j for j in (i - 1, i) if 0 <= j < len(self.head_t)), key=lambda j: abs(self.head_t[j] - t))
+        if abs(self.head_t[i] - t) > 0.15:          # pas de pose à cet instant : rien plutôt que faux
+            return
+        k, thr = rect.w / self.size[0], self.cfg.kpt_conf
+        layer = pygame.Surface(rect.size, pygame.SRCALPHA)      # fin et transparent, comme sur les coachs
+        for p, kp in enumerate(self.rec.poses[i]):
+            if kp is None:
+                continue
+            for a, b in EDGES:
+                if kp[a, 2] >= thr and kp[b, 2] >= thr:
+                    pygame.draw.line(layer, (*hud.pcolor(p), SKEL_ALPHA), [float(v) * k for v in kp[a, :2]],
+                                     [float(v) * k for v in kp[b, :2]], max(2, rect.w // 320))
+        surf.blit(layer, rect)
+
     def overlays(self, surf, s, rect):
-        """Jugements récents de chaque joueur, petits, au-dessus de sa tête, sans se chevaucher."""
+        """Squelette de chaque joueur, puis ses jugements récents, petits, au-dessus de sa tête, sans se
+        chevaucher."""
         if not len(self.head_t):
             return
+        self._skeletons(surf, s, rect)
         i = int(np.clip(np.searchsorted(self.head_t, s), 0, len(self.head_t) - 1))
         if abs(self.head_t[i] - s) > 0.4:
             return

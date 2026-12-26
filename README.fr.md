@@ -2,6 +2,10 @@
 
 # WebcamDance
 
+![WebcamDance : la danseuse à gauche, le joueur à droite avec son squelette et ses jugements](docs/demo.gif)
+
+<sub>Vidéo de danse : [RDNE Stock project (Pexels)](https://www.pexels.com/video/woman-dancing-on-the-sidewalk-8929211/)</sub>
+
 ```
 .venv/bin/python -m webcamdance              # lancer le jeu (--fullscreen pour le plein écran)
 ```
