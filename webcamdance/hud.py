@@ -5,6 +5,7 @@ import cv2
 import numpy as np
 import pygame
 
+from .i18n import tr
 from .skeleton import EDGES
 
 COLORS = [(0, 229, 255), (255, 64, 160), (255, 214, 0), (118, 255, 3),     # 1 couleur par joueur (8 max)
@@ -103,6 +104,32 @@ def star(surf, cx, cy, r, color):
     pygame.draw.polygon(surf, color, pts)
 
 
+def flag(code, size, on=True):
+    """Drapeau « fr » ou « en » (Royaume-Uni) dessiné en grand puis réduit ; assombri si on est faux."""
+    key = ("flag", code, size, on)
+    if key in _tags:
+        return _tags[key]
+    W, H = 360, 240
+    s = pygame.Surface((W, H))
+    white, red = (255, 255, 255), (206, 17, 38)
+    if code == "fr":
+        s.fill(white)
+        s.fill((0, 50, 160), (0, 0, W // 3, H))
+        s.fill(red, (W - W // 3, 0, W // 3, H))
+    else:
+        s.fill((1, 33, 105))
+        for col, w in ((white, 24), (red, 9)):          # diagonales, en polygones (bouts nets)
+            for y0, y1 in ((0, H), (H, 0)):
+                pygame.draw.polygon(s, col, [(0, y0 - w), (0, y0 + w), (W, y1 + w), (W, y1 - w)])
+        for col, w in ((white, 40), (red, 24)):         # croix droite
+            s.fill(col, (W // 2 - w, 0, 2 * w, H))
+            s.fill(col, (0, H // 2 - w, W, 2 * w))
+    if not on:
+        s.fill((110, 110, 110), special_flags=pygame.BLEND_RGB_MULT)
+    _tags[key] = pygame.transform.smoothscale(s, size)
+    return _tags[key]
+
+
 def bgr_surface(frame):
     h, w = frame.shape[:2]
     return pygame.image.frombuffer(frame.tobytes(), (w, h), "BGR")
@@ -161,12 +188,12 @@ def progress(surf, frac):
     pygame.draw.rect(surf, (255, 255, 255), (0, 0, int(W * frac), px(6)))
 
 
-def results(surf, scores, records=(), hint="Entrée : retour"):
+def results(surf, scores, records=(), hint=""):
     W, H = surf.get_size()
     dim = pygame.Surface((W, H), pygame.SRCALPHA)
     dim.fill((0, 0, 0, 190))
     surf.blit(dim, (0, 0))
-    text(surf, "RÉSULTATS", 56, (255, 255, 255), (W // 2, px(60)), "midtop")
+    text(surf, tr("RÉSULTATS"), 56, (255, 255, 255), (W // 2, px(60)), "midtop")
     best = max(s.total for s in scores)
     n = len(scores)
     for i, sc in enumerate(scores):
@@ -174,14 +201,14 @@ def results(surf, scores, records=(), hint="Entrée : retour"):
         text(surf, f"P{i + 1}" + ("  ♛" if sc.total == best and n > 1 else ""), 40, col, (cx, px(190)), "midtop")
         text(surf, f"{sc.total:,}".replace(",", " "), 64, (255, 255, 255), (cx, px(240)), "midtop")
         if i < len(records) and records[i]:
-            tag(surf, "Nouveau record !", 24, (255, 215, 64), (cx, px(312)), "midtop")
+            tag(surf, tr("Nouveau record !"), 24, (255, 215, 64), (cx, px(312)), "midtop")
         for k in range(5):
             star(surf, cx + (k - 2) * px(44), px(350), px(18), (255, 215, 64) if sc.stars > k else (90, 90, 110))
         y = px(400)
         for label, cnt in sc.counts.items():
             text(surf, f"{label}  {cnt}", 22, JUDGE_COL[label], (cx, y), "midtop", bold=False)
             y += px(30)
-        text(surf, f"meilleur combo x{sc.best_combo}", 20, (220, 220, 230), (cx, y + px(8)), "midtop", bold=False)
+        text(surf, tr("meilleur combo x{n}", n=sc.best_combo), 20, (220, 220, 230), (cx, y + px(8)), "midtop", bold=False)
     text(surf, hint, 20, (200, 200, 210), (W // 2, H - px(30)), "midbottom", bold=False)
 
 
@@ -194,7 +221,7 @@ def coach_colors(n_coach, cmap):
     out = []
     for c in range(n_coach):
         ps = [p for p, cc in enumerate(cmap) if cc == c]
-        label = "Tous" if len(ps) == len(cmap) >= 5 else " ".join(f"P{p + 1}" for p in ps)
+        label = tr("Tous") if len(ps) == len(cmap) >= 5 else " ".join(f"P{p + 1}" for p in ps)
         out.append((pcolor(ps[0]), label) if ps else (NEUTRAL, ""))
     return out
 
@@ -235,7 +262,7 @@ def coach_overlay(surf, coach, idx, rect, scale, y0, thr, colors, skel=True, alp
         if nxt >= 0:
             secs = (nxt - idx) / coach.fps
             if secs <= 10:
-                tag(surf, f"arrive dans {secs:.0f} s" if secs >= 1 else "arrive !", 20, col,
+                tag(surf, tr("arrive dans {s} s", s=f"{secs:.0f}") if secs >= 1 else tr("arrive !"), 20, col,
                     (r.centerx, r.bottom - px(10)), "midtop", 200, clip=rect)
 
 
@@ -395,7 +422,7 @@ def player_strip(surf, rect, frame, poses, scores, t, thr, waiting=None):
             tag(surf, "?", 40, col, vr.center, "center")
         # combo / attente : en surimpression en bas de la mini-fenêtre
         if waiting and waiting[i]:
-            tag(surf, "en attente du coach…", 15, (220, 220, 235), (vr.centerx, vr.bottom - px(4)), "midbottom")
+            tag(surf, tr("en attente du coach…"), 15, (220, 220, 235), (vr.centerx, vr.bottom - px(4)), "midbottom")
         elif sc.combo >= 3:
             tag(surf, f"combo x{sc.combo}", 18, (255, 215, 64), (vr.centerx, vr.bottom - px(2)), "midbottom")
         # ligne de score + jauge d'étoiles
@@ -428,7 +455,7 @@ def group_strip(surf, rect, frame, poses, scores, team, t, thr):
             judge_pop(surf, sc.last[0], t - sc.last[1], (x, y - cam.h * 0.22), 18, cam)
     # équipe
     right = pygame.Rect(cam.right + px(16), rect.y + pad, rect.right - cam.right - px(24), ch)
-    text(surf, "ÉQUIPE", 22, (220, 220, 235), (right.x, right.y), "topleft")
+    text(surf, tr("ÉQUIPE"), 22, (220, 220, 235), (right.x, right.y), "topleft")
     text(surf, f"{team.total:,}".replace(",", " "), 34, (255, 255, 255), (right.right, right.y - px(4)), "topright")
     g = pygame.Rect(right.x, right.y + px(40), right.w, px(14))
     pygame.draw.rect(surf, (60, 60, 80), g, border_radius=g.h // 2)
@@ -438,7 +465,7 @@ def group_strip(surf, rect, frame, poses, scores, team, t, thr):
     if team.combo >= 2:
         age = t - team.last[1] if team.last else 9
         size = 26 if age > 0.3 else 34
-        tag(surf, f"COMBO D'ÉQUIPE x{team.combo}", size, (255, 215, 64), (right.centerx, g.bottom + px(8)), "midtop")
+        tag(surf, tr("COMBO D'ÉQUIPE x{n}", n=team.combo), size, (255, 215, 64), (right.centerx, g.bottom + px(8)), "midtop")
     # pastilles joueurs : 4 par ligne
     n = len(scores)
     cols = min(4, max(1, n))
@@ -461,21 +488,21 @@ def group_strip(surf, rect, frame, poses, scores, team, t, thr):
                  "midright", bold=False, shadow=False)
 
 
-def group_results(surf, scores, team, titles, hint="Entrée : retour"):
+def group_results(surf, scores, team, titles, hint=""):
     """Fin de partie en groupe : résultat d'équipe d'abord, titres fun, puis les joueurs en petit."""
     W, H = surf.get_size()
     dim = pygame.Surface((W, H), pygame.SRCALPHA)
     dim.fill((0, 0, 0, 200))
     surf.blit(dim, (0, 0))
-    text(surf, "BRAVO L'ÉQUIPE !", 52, (255, 255, 255), (W // 2, px(40)), "midtop")
+    text(surf, tr("BRAVO L'ÉQUIPE !"), 52, (255, 255, 255), (W // 2, px(40)), "midtop")
     text(surf, f"{team.total:,}".replace(",", " "), 60, (255, 215, 64), (W // 2, px(110)), "midtop")
     for k in range(5):
         star(surf, W // 2 + (k - 2) * px(56), px(205), px(24), (255, 215, 64) if team.stars > k else (90, 90, 110))
-    text(surf, f"{team.hits} combo(s) d'équipe · meilleur x{team.best_combo}", 22, (220, 220, 235),
+    text(surf, tr("{n} combo(s) d'équipe · meilleur x{best}", n=team.hits, best=team.best_combo), 22, (220, 220, 235),
          (W // 2, px(240)), "midtop", bold=False)
     y = px(285)
     for title, p in titles:
-        r = text(surf, f"{title} : ", 24, (230, 230, 240), (W // 2, y), "topright", bold=False)
+        r = text(surf, tr("{title} : ", title=tr(title)), 24, (230, 230, 240), (W // 2, y), "topright", bold=False)
         tag(surf, f"P{p + 1}", 26, pcolor(p), (r.right, r.centery), "midleft")
         y += px(38)
     n = len(scores)

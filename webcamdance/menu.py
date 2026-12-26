@@ -3,8 +3,8 @@
 
     python -m webcamdance [--songs-dir songs] [--fullscreen] [--window 1920x1080]
 
-Touches : ↑/↓ choisir · Entrée jouer · 1-4 joueurs, 5 groupe · C caméra · R réglages · A ajouter · Suppr supprimer ·
-Ctrl+F rechercher · F11 plein écran · Échap quitter.
+Touches : ↑/↓ choisir · Entrée jouer · 1-4 joueurs, 5 groupe · C caméra · R réglages · L langue (ou clic sur un drapeau) ·
+A ajouter · Suppr supprimer · Ctrl+F rechercher · F11 plein écran · Échap quitter.
 """
 import argparse
 import os
@@ -21,7 +21,8 @@ import cv2
 import numpy as np
 import pygame
 
-from . import cameras, hud, library
+from . import cameras, hud, i18n, library
+from .i18n import tr
 from .play import Display, Session, config_from_args, run_game
 from .songinfo import display_name
 
@@ -72,7 +73,7 @@ class Importer:
                                      encoding="utf-8", errors="replace", bufsize=1, env=env)
         self._tmp = tmp
         threading.Thread(target=self._read, args=(self.proc,), daemon=True).start()
-        self._cur = {"k": 0, "n": len(links) if not playlist else 0, "title": "", "stage": "démarrage"}
+        self._cur = {"k": 0, "n": len(links) if not playlist else 0, "title": "", "stage": tr("démarrage")}
 
     def _read(self, proc):
         for line in proc.stdout:
@@ -98,21 +99,22 @@ class Importer:
             pos = f"{c['k']}/{c['n']} " if c["n"] else ""
             self.status = f"Import {pos}{c['title'][:40]} — {c['stage']}"
         elif self.done_count or self.fail_count or self.skip_count or self.rej_count:
-            self.status = (f"Imports terminés : {self.done_count} ajoutée(s), {self.skip_count} déjà présente(s), "
-                           f"{self.rej_count} rejetée(s) (coach mal détecté), {self.fail_count} échec(s)")
+            self.status = tr("Imports terminés : {ok} ajoutée(s), {skip} déjà présente(s), "
+                             "{rej} rejetée(s) (coach mal détecté), {fail} échec(s)",
+                             ok=self.done_count, skip=self.skip_count, rej=self.rej_count, fail=self.fail_count)
 
     def _parse(self, line):
         c = self._cur
         if m := re.match(r"\[lot\] (\d+)/(\d+)", line):
-            c.update(k=int(m.group(1)), n=int(m.group(2)), title="", stage="téléchargement")
+            c.update(k=int(m.group(1)), n=int(m.group(2)), title="", stage=tr("téléchargement"))
         elif m := re.match(r"\[import\] titre : (.*) ->", line):
             c["title"] = m.group(1)
         elif line.startswith("[import] détection"):
-            c["stage"] = "recherche de la partie dansée"
+            c["stage"] = tr("recherche de la partie dansée")
         elif line.startswith("[import] normalisation"):
-            c["stage"] = "conversion"
+            c["stage"] = tr("conversion")
         elif m := re.match(r"\[extract\] (\d+) %", line):
-            c["stage"] = f"analyse des poses {m.group(1)} %"
+            c["stage"] = tr("analyse des poses {p} %", p=m.group(1))
         elif line.startswith("[import] OK"):
             self.done_count += 1
             self.changed = True
@@ -121,7 +123,7 @@ class Importer:
         elif "ÉCHEC" in line:
             self.fail_count += 1
         elif line.startswith("[lot] déjà importée"):
-            c["stage"] = "déjà présente"
+            c["stage"] = tr("déjà présente")
             self.skip_count += 1
 
     def _tree(self):
@@ -247,13 +249,13 @@ def apply_settings(cfg, settings, keep_fps=False):
 
 def fmt_opt(v, key=None, cfg=None):
     if isinstance(v, bool):
-        return "Oui" if v else "Non"
+        return tr("Oui") if v else tr("Non")
     if key == "quality":
         if cfg is not None and cfg.model_forced:
-            return "modèle imposé (--model)"
+            return tr("modèle imposé (--model)")
         if v == "auto":
-            return f"auto ({cfg.profile})" if cfg is not None and cfg.profile else "auto (mesure…)"
-        return v
+            return f"auto ({tr(cfg.profile)})" if cfg is not None and cfg.profile else tr("auto (mesure…)")
+        return tr(v)
     return f"{v} s" if key == "hl_dur" else str(v)
 
 
@@ -334,11 +336,11 @@ class Menu:
         except Exception as err:            # partie impossible : retour au menu, pas de fermeture du jeu
             if self.sess.cam is None:
                 print(f"[menu] {err}")
-                self.say("Caméra indisponible : choisis-en une autre (C)")
+                self.say(tr("Caméra indisponible : choisis-en une autre (C)"))
             else:
                 import traceback
                 traceback.print_exc()
-                self.say(f"Partie impossible : {str(err)[:70]}")
+                self.say(tr("Partie impossible : {err}", err=str(err)[:70]))
             pygame.display.set_caption("WebcamDance")
             return
         finally:
@@ -364,6 +366,11 @@ class Menu:
         self.sess.cfg.cam_index = nxt
         self.settings.set(camera=self.cam_name())
 
+    def set_lang(self, code):
+        i18n.set_lang(code)
+        self.settings.set(lang=code)
+        self.flash = ""             # message encore affiché dans l'ancienne langue
+
     def set_query(self, q):
         self.query = q
         self.refresh(reload=False)
@@ -384,7 +391,7 @@ class Menu:
         if self.mode == "delete":
             if e.type == pygame.KEYDOWN and e.key in (pygame.K_RETURN, pygame.K_KP_ENTER, pygame.K_o):
                 library.delete_song(self.songs[self.sel]["path"], self.songs_dir)
-                self.say("Chanson supprimée")
+                self.say(tr("Chanson supprimée"))
                 self.refresh()
                 self.mode = "list"
             elif e.type == pygame.KEYDOWN or e.type == pygame.MOUSEBUTTONDOWN:
@@ -410,6 +417,8 @@ class Menu:
                 self.players = KP_KEYS.index(k) + 1
             elif k == pygame.K_c:
                 self.next_camera()
+            elif k == pygame.K_l:
+                self.set_lang("en" if i18n.lang() == "fr" else "fr")
             elif k == pygame.K_r:
                 self.mode, self.opt_sel = "settings", 0
             elif k == pygame.K_a:
@@ -429,6 +438,10 @@ class Menu:
             for i, r in self._chip_rects():
                 if r.collidepoint(e.pos):
                     self.players = i
+                    return None
+            for code, r in self._flag_rects():
+                if r.collidepoint(e.pos):
+                    self.set_lang(code)
                     return None
             if self._cam_rect().collidepoint(e.pos):
                 self.next_camera()
@@ -503,18 +516,18 @@ class Menu:
         box = self._settings_box()
         pygame.draw.rect(s, PANEL, box, border_radius=px(14))
         pygame.draw.rect(s, ACCENT, box, px(2), border_radius=px(14))
-        hud.text(s, "Réglages", 26, (255, 255, 255), (box.centerx, box.y + px(20)), "midtop")
+        hud.text(s, tr("Réglages"), 26, (255, 255, 255), (box.centerx, box.y + px(20)), "midtop")
         for i, ((key, label, _, help_), r) in enumerate(zip(OPTIONS, self._option_rects())):
             on = i == self.opt_sel
             pygame.draw.rect(s, (40, 40, 70) if on else (32, 32, 54), r, border_radius=px(10))
             if on:
                 pygame.draw.rect(s, ACCENT, r, px(2), border_radius=px(10))
-            hud.text(s, label, 22, (255, 255, 255), (r.x + px(16), r.y + px(6)), shadow=False)
-            hud.text(s, help_, 15, (160, 160, 180), (r.x + px(16), r.y + px(34)), bold=False, shadow=False)
+            hud.text(s, tr(label), 22, (255, 255, 255), (r.x + px(16), r.y + px(6)), shadow=False)
+            hud.text(s, tr(help_), 15, (160, 160, 180), (r.x + px(16), r.y + px(34)), bold=False, shadow=False)
             v = self.settings.get(key, DEFAULTS[key])
             hud.text(s, fmt_opt(v, key, self.sess.cfg), 22, ACCENT if v is True or v == 60 else (220, 220, 230),
                      (r.right - px(16), r.centery), "midright", shadow=False)
-        hud.text(s, "↑/↓ choisir · Entrée changer · Échap fermer", 15, (150, 150, 170),
+        hud.text(s, tr("↑/↓ choisir · Entrée changer · Échap fermer"), 15, (150, 150, 170),
                  (box.centerx, box.bottom - px(14)), "midbottom", bold=False, shadow=False)
 
     def _handle_search(self, e):
@@ -533,7 +546,7 @@ class Menu:
                 try:
                     self.set_query(self.query + (pygame.scrap.get_text() or "").replace("\n", " "))
                 except Exception:
-                    self.say("Presse-papiers inaccessible")
+                    self.say(tr("Presse-papiers inaccessible"))
             elif e.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
                 self.focus_search(False)
                 return False                            # Entrée lance la chanson sélectionnée
@@ -558,12 +571,12 @@ class Menu:
                 try:
                     self.text += pygame.scrap.get_text() or ""
                 except Exception:
-                    self.say("Presse-papiers inaccessible")
+                    self.say(tr("Presse-papiers inaccessible"))
             elif e.key == pygame.K_BACKSPACE:
                 self.text = "" if ctrl else self.text[:-1]
             elif e.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
                 n = self.importer.add(self.text)
-                self.say(f"{n} lien(s) ajouté(s) à la file d'import" if n else "Aucun lien valide")
+                self.say(tr("{n} lien(s) ajouté(s) à la file d'import", n=n) if n else tr("Aucun lien valide"))
                 self.mode = "list"
                 pygame.key.stop_text_input()
         return None
@@ -573,6 +586,18 @@ class Menu:
         px = hud.px
         W = self.disp.screen.get_width()
         return [(i, pygame.Rect(W - px(30) - (6 - i) * px(56), px(26), px(48), px(44))) for i in range(1, 6)]
+
+    def _flag_rects(self):
+        """Drapeaux (langue), l'un sous l'autre à droite du logo."""
+        px = hud.px
+        x = getattr(self, "_logo_right", 0) + px(6)
+        return [(code, pygame.Rect(x, px(20) + i * px(30), px(39), px(26))) for i, code in enumerate(i18n.LANGS)]
+
+    def _draw_flags(self):
+        for code, r in self._flag_rects():
+            on = code == i18n.lang()
+            self.disp.screen.blit(hud.flag(code, r.size, on), r)
+            pygame.draw.rect(self.disp.screen, ACCENT if on else (90, 90, 110), r, hud.px(2))
 
     def _cam_rect(self):
         """Aperçu webcam 16:9, à gauche du libellé « Joueurs »."""
@@ -594,15 +619,15 @@ class Menu:
                 self._preview = (fid, hud.bgr_surface(small))
             s.blit(self._preview[1], r)
         else:
-            msg = "…" if not self.sess.cam_ready else "Aucune image"
+            msg = "…" if not self.sess.cam_ready else tr("Aucune image")
             hud.text(s, msg, 16, (170, 170, 190), r.center, "center", bold=False, shadow=False)
         pygame.draw.rect(s, ACCENT if cam is not None else (200, 80, 80), r, px(2), border_radius=px(8))
-        room = r.x - px(12) - getattr(self, "_logo_right", 0) - px(16)    # écran étroit (4:3) : pas sur le logo
-        full = self.cam_name()[:28]
+        room = r.x - px(12) - self._flag_rects()[0][1].right - px(16)    # écran étroit (4:3) : pas sur les drapeaux
+        full = re.sub(r"^Caméra (?=\d+$)", tr("Caméra") + " ", self.cam_name())[:28]
         name = fit_text(full, 20, room)
         if name and (name == full or len(name) >= 10):     # nom trop rogné (« In… ») : rien plutôt qu'illisible
             hud.text(s, name, 20, (220, 220, 230), (r.x - px(12), r.centery - px(11)), "midright", bold=False)
-            hint = "C : changer" if len(self.cams) > 1 else "Caméra"
+            hint = tr("C : changer") if len(self.cams) > 1 else tr("Caméra")
             hud.text(s, hint, 15, (150, 150, 170), (r.x - px(12), r.centery + px(13)), "midright", bold=False)
 
     def _add_rect(self):
@@ -638,7 +663,8 @@ class Menu:
         W, H = s.get_size()
         s.fill(BG)
         self._logo_right = hud.tag(s, "WebcamDance", 44, ACCENT, (px(24), px(14)), "topleft").right
-        hud.text(s, "Joueurs", 22, (200, 200, 215), (self._chip_rects()[0][1].x - px(12), px(36)), "topright",
+        self._draw_flags()
+        hud.text(s, tr("Joueurs"), 22, (200, 200, 215), (self._chip_rects()[0][1].x - px(12), px(36)), "topright",
                  bold=False)
         for i, r in self._chip_rects():
             on = i == self.players
@@ -648,10 +674,10 @@ class Menu:
         self._draw_camera()
         self._draw_search()
         if not self.all_songs:
-            hud.text(s, "Aucune chanson : appuie sur A pour en ajouter (lien YouTube, liste ou playlist)",
+            hud.text(s, tr("Aucune chanson : appuie sur A pour en ajouter (lien YouTube, liste ou playlist)"),
                      24, (200, 200, 215), (W // 2, H // 2), "center", bold=False)
         elif not self.songs:
-            hud.text(s, "Aucun résultat", 24, (200, 200, 215), (W // 2, H // 2), "center", bold=False)
+            hud.text(s, tr("Aucun résultat"), 24, (200, 200, 215), (W // 2, H // 2), "center", bold=False)
         for i, r in self._visible_rows():
             song, on = self.songs[i], i == self.sel
             pygame.draw.rect(s, (40, 40, 70) if on else PANEL, r, border_radius=px(12))
@@ -663,16 +689,16 @@ class Menu:
             m = song["meta"]
             hud.text(s, display_name(m)[:64], 26, (255, 255, 255), (x, r.y + px(14)))
             nc = m.get("n_coaches", 1)
-            info = f"{nc} coach{'s' if nc > 1 else ''} · {fmt_dur(m.get('duration', 0))}"
+            info = (tr("{n} coachs", n=nc) if nc > 1 else f"{nc} coach") + f" · {fmt_dur(m.get('duration', 0))}"
             hud.text(s, info, 18, (170, 170, 190), (x, r.y + px(52)), bold=False)
             if "coach_presence" in m:                # qualité de détection des coachs (jugeabilité)
                 p = m["coach_presence"]
-                det = f"détection {p:.0%}" + (" (" + " / ".join(f"{q:.0%}" for q in m["coach_presence_per"]) + ")"
+                det = tr("détection {p}", p=f"{p:.0%}") + (" (" + " / ".join(f"{q:.0%}" for q in m["coach_presence_per"]) + ")"
                                               if len(m.get("coach_presence_per", [])) > 1 else "")
                 col = (120, 220, 120) if p >= 0.85 else (255, 200, 80)
                 hud.text(s, det, 16, col, (x, r.y + px(78)), bold=False)
             if m.get("trim_uncertain"):
-                hud.text(s, "  · coupe à vérifier", 18, (255, 170, 60), (x + hud.font(18, False).size(info)[0],
+                hud.text(s, "  · " + tr("coupe à vérifier"), 18, (255, 170, 60), (x + hud.font(18, False).size(info)[0],
                                                                          r.y + px(52)), bold=False)
             b = song["best"]
             if b:
@@ -682,7 +708,7 @@ class Menu:
                     hud.star(s, r.right - px(30) - (4 - k) * px(26), r.y + px(66), px(10),
                              (255, 215, 64) if b["stars"] > k else (90, 90, 110))
             else:
-                hud.text(s, "jamais jouée", 18, (140, 140, 160), (r.right - px(20), r.y + px(30)), "topright",
+                hud.text(s, tr("jamais jouée"), 18, (140, 140, 160), (r.right - px(20), r.y + px(30)), "topright",
                          bold=False)
         if self.importer.status:
             hud.text(s, self.importer.status, 18, (255, 215, 64) if self.importer.busy else (160, 220, 160),
@@ -690,13 +716,13 @@ class Menu:
         ar = self._add_rect()
         pygame.draw.rect(s, (30, 70, 90), ar, border_radius=px(10))
         pygame.draw.rect(s, ACCENT, ar, px(2), border_radius=px(10))
-        hud.text(s, "+ Ajouter des chansons (A)", 22, (255, 255, 255), ar.center, "center")
-        hints = ["Entrée jouer · ↑/↓ choisir · 1-4 joueurs, 5 groupe · C caméra · R réglages · Suppr supprimer · "
+        hud.text(s, tr("+ Ajouter des chansons (A)"), 22, (255, 255, 255), ar.center, "center")
+        hints = ["Entrée jouer · ↑/↓ choisir · 1-4 joueurs, 5 groupe · C caméra · R réglages · L langue · Suppr supprimer · "
                  "Ctrl+F rechercher · F11 plein écran · Échap quitter",
-                 "Entrée jouer · 1-4 joueurs, 5 groupe · C caméra · R réglages · Suppr · Ctrl+F · F11 · Échap",
+                 "Entrée jouer · 1-4 joueurs, 5 groupe · C caméra · R réglages · L langue · Suppr · Ctrl+F · F11 · Échap",
                  "Entrée jouer · 1-5 joueurs · R réglages · Échap quitter"]
         room = W - px(30) - ar.right - px(24)                                     # ne pas chevaucher « Ajouter »
-        hint = next((h for h in hints if hud.font(16, False).size(h)[0] <= room), "")
+        hint = next((h for h in map(tr, hints) if hud.font(16, False).size(h)[0] <= room), "")
         if hint:
             hud.text(s, hint, 16, (150, 150, 170), (W - px(30), H - px(41)), "midright", bold=False)
         if self.flash and time.perf_counter() - self.flash_t < 3:
@@ -706,9 +732,8 @@ class Menu:
         elif self.mode == "settings":
             self._draw_settings()
         elif self.mode == "delete":
-            self._modal(["Supprimer « " + display_name(self.songs[self.sel]["meta"])[:50]
-                         + " » ?",
-                         "Entrée : oui · autre touche : non"])
+            self._modal([tr("Supprimer « {title} » ?", title=display_name(self.songs[self.sel]["meta"])[:50]),
+                         tr("Entrée : oui · autre touche : non")])
 
     def _draw_search(self):
         s, px = self.disp.screen, hud.px
@@ -729,7 +754,7 @@ class Menu:
             for sx in (-1, 1):
                 pygame.draw.line(s, (200, 200, 215), (c[0] - d, c[1] - sx * d), (c[0] + d, c[1] + sx * d), px(3))
         elif not self.searching:
-            hud.text(s, "Rechercher…  (Ctrl+F)", 22, (120, 120, 140), (x, cy), "midleft", bold=False, shadow=False)
+            hud.text(s, tr("Rechercher…  (Ctrl+F)"), 22, (120, 120, 140), (x, cy), "midleft", bold=False, shadow=False)
         if self.searching and int(time.perf_counter() * 2) % 2 == 0:                   # curseur clignotant
             pygame.draw.line(s, (255, 255, 255), (x + px(2), cy - px(12)), (x + px(2), cy + px(12)), px(2))
 
@@ -750,13 +775,13 @@ class Menu:
 
     def _draw_add(self):
         links = library.parse_links(self.text)
-        last = self.text.strip().splitlines()[-1][:70] if self.text.strip() else "(vide)"
+        last = self.text.strip().splitlines()[-1][:70] if self.text.strip() else tr("(vide)")
         n_pl = sum(1 for u in links if "list=" in u and not library.youtube_id(u))
-        self._modal(["Colle un ou plusieurs liens YouTube (Ctrl+V)",
-                     f"{len(links)} lien(s) détecté(s)" + (f", dont {n_pl} playlist(s)" if n_pl else "")
-                     + " · les chansons déjà importées seront sautées",
+        self._modal([tr("Colle un ou plusieurs liens YouTube (Ctrl+V)"),
+                     tr("{n} lien(s) détecté(s)", n=len(links)) + (tr(", dont {n} playlist(s)", n=n_pl) if n_pl else "")
+                     + tr(" · les chansons déjà importées seront sautées"),
                      last,
-                     "Entrée : importer · Échap : annuler"], h=220)
+                     tr("Entrée : importer · Échap : annuler")], h=220)
 
 
 def main():
@@ -771,6 +796,7 @@ def main():
     ap.add_argument("--fps", type=int)
     a = ap.parse_args()
     settings = cameras.Settings(Path(a.songs_dir).resolve().parent / "settings.json")
+    i18n.set_lang(settings.get("lang"))
     cams = cameras.list_cameras()
     if a.camera is None:
         a.camera = cameras.pick(cams, settings)

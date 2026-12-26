@@ -16,6 +16,7 @@ import numpy as np
 import pygame
 
 from . import hud
+from .i18n import tr
 from .media import ffmpeg_exe
 
 REC_W = 960                 # largeur de l'enregistrement (16:9 -> 960x540)
@@ -139,7 +140,7 @@ class Recorder(threading.Thread):
         if self.is_alive():
             self.join(timeout=3)
         if any(s.is_alive() for s in self.savers) and disp is not None:
-            disp.message("Enregistrement de la vidéo…")
+            disp.message(tr("Enregistrement de la vidéo…"))
         while any(s.is_alive() for s in self.savers):
             pygame.event.pump()             # fenêtre toujours réactive (sinon « ne répond pas »)
             time.sleep(0.05)

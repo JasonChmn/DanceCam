@@ -27,6 +27,7 @@ from . import highlights, hud, library, media
 from .capture import Camera, PlayerWorker
 from .config import Config
 from .gamelog import GameLog
+from .i18n import tr
 from .media import SongClock, VideoPlayer
 from .pictos import Pictos
 from .pose import load_realtime
@@ -181,7 +182,7 @@ class Session:
 
     def ensure(self, disp):
         if not self.cam_ready or self.pose is None:
-            disp.message("Démarrage de la caméra et du modèle…")
+            disp.message(tr("Démarrage de la caméra et du modèle…"))
         with self._cond:
             self._cond.wait_for(lambda: self.cam_ready)
         if self.cam is None:
@@ -228,7 +229,7 @@ def group_buttons(W, H):
     total = sum(px(w) for _, _, w in labels) + gap * (len(labels) - 1)
     x, y, out = (W - total) // 2, H - px(64), []
     for k, lab, w in labels:
-        out.append((k, lab, pygame.Rect(x, y, px(w), px(48))))
+        out.append((k, tr(lab), pygame.Rect(x, y, px(w), px(48))))
         x += px(w) + gap
     return out
 
@@ -257,8 +258,8 @@ def draw_pause(surf, sel):
     btns = pause_buttons(W, H)
     hud.text(surf, "PAUSE", 56, (255, 255, 255), (W // 2, btns[0][2].y - hud.px(24)), "midbottom")
     for i, (_, lab, r) in enumerate(btns):
-        draw_button(surf, lab, r, (0, 229, 255), on=i == sel)
-    hud.text(surf, "↑ / ↓ choisir · Entrée valider · Échap reprendre", 18, (200, 200, 215),
+        draw_button(surf, tr(lab), r, (0, 229, 255), on=i == sel)
+    hud.text(surf, tr("↑ / ↓ choisir · Entrée valider · Échap reprendre"), 18, (200, 200, 215),
              (W // 2, btns[-1][2].bottom + hud.px(20)), "midtop", bold=False)
 
 
@@ -316,7 +317,7 @@ def _run_game(disp, sess, song, n, log_path, started):
     pygame.display.set_caption(f"WebcamDance — {meta['title']}")
     sess.ensure(disp)
     pygame.key.set_repeat()         # pas de répétition en jeu (Espace maintenu = pause/reprise en boucle)
-    disp.message("Chargement de la chanson…")
+    disp.message(tr("Chargement de la chanson…"))
     coach = CoachTrack(song / "poses.npz", cfg)
     pictos = Pictos(coach.kpts, coach.fps, cfg.kpt_conf)
     started.append(pictos)
@@ -432,10 +433,10 @@ def _run_game(disp, sess, song, n, log_path, started):
         for i, r in enumerate(panes):
             good = i == 0
             col = (118, 255, 3) if good else (255, 90, 90)
-            hud.text(screen, "Meilleur moment" if good else "Pire moment", 26, col, (r.centerx, r.y - px(8)), "midbottom")
+            hud.text(screen, tr("Meilleur moment") if good else tr("Pire moment"), 26, col, (r.centerx, r.y - px(8)), "midbottom")
             if i >= len(hl.clips):
                 pygame.draw.rect(screen, (32, 32, 54), r, border_radius=px(8))
-                hud.text(screen, "partie trop courte", 20, (180, 180, 195), r.center, "center", bold=False)
+                hud.text(screen, tr("partie trop courte"), 20, (180, 180, 195), r.center, "center", bold=False)
                 continue
             c = hl.clips[i]
             if hl_play == i:
@@ -459,14 +460,15 @@ def _run_game(disp, sess, song, n, log_path, started):
                 pygame.draw.polygon(screen, (255, 255, 255), [(cx - k // 2, cy - k), (cx - k // 2, cy + k), (cx + k, cy)])
             pygame.draw.rect(screen, col, r, px(3), border_radius=px(4))
             a, b = c["a"], c["b"]
-            hud.text(screen, f"{int(a) // 60}:{int(a) % 60:02d} – {int(b) // 60}:{int(b) % 60:02d} · {c['label']} en moyenne",
+            hud.text(screen, f"{int(a) // 60}:{int(a) % 60:02d} – {int(b) // 60}:{int(b) % 60:02d} · "
+                     + tr("{label} en moyenne", label=c["label"]),
                      20, (220, 220, 235), (r.centerx, r.bottom + px(14)), "midtop", bold=False)
             st = hl.saved.get(("best", "worst")[i])
-            draw_button(screen, highlights.SAVE_TXT[st], sbtn[i], (0, 229, 255), on=st in (None, "error"))
+            draw_button(screen, tr(highlights.SAVE_TXT[st]), sbtn[i], (0, 229, 255), on=st in (None, "error"))
         st = hl.saved.get("full")
-        lab = "Enregistrer la partie entière" if st is None else highlights.SAVE_TXT[st]
+        lab = tr("Enregistrer la partie entière") if st is None else tr(highlights.SAVE_TXT[st])
         draw_button(screen, lab, fbtn, (255, 215, 64), on=st in (None, "error"))
-        hud.text(screen, "Espace : rejouer · clic sur une vidéo : la revoir · Entrée / Échap : menu", 18,
+        hud.text(screen, tr("Espace : rejouer · clic sur une vidéo : la revoir · Entrée / Échap : menu"), 18,
                  (200, 200, 215), (W // 2, H - px(16)), "midbottom", bold=False)
 
     state, stable_since, countdown_t0 = (LOBBY if group else CALIB), None, 0.0
@@ -614,14 +616,14 @@ def _run_game(disp, sess, song, n, log_path, started):
                 nup = 0
             pygame.draw.rect(screen, (255, 255, 255), pr, px(2), border_radius=px(6))
             if state == LOBBY:
-                hud.text(screen, f"Groupe (jusqu'à {cfg.group_max}) : placez-vous face à la caméra, en 2-3 rangées si besoin",
+                hud.text(screen, tr("Groupe (jusqu'à {n}) : placez-vous face à la caméra, en 2-3 rangées si besoin", n=cfg.group_max),
                          22, (255, 255, 255), (W // 2, pr.bottom + px(10)), "midtop", bold=False)
-                draw_button(screen, "Lancer le comptage (Entrée)", L["count_btn"], (118, 255, 3))
+                draw_button(screen, tr("Lancer le comptage (Entrée)"), L["count_btn"], (118, 255, 3))
             else:
                 left = 5.0 - (now - snap_t0)
-                hud.tag(screen, "Levez les bras !", 48, (255, 215, 64), (W // 2, pr.y + px(20)), "midtop")
+                hud.tag(screen, tr("Levez les bras !"), 48, (255, 215, 64), (W // 2, pr.y + px(20)), "midtop")
                 hud.text(screen, str(max(1, int(left) + 1)), 150, (255, 255, 255), pr.center, "center")
-                hud.text(screen, f"{nup} bras levé(s)", 26, (118, 255, 3), (W // 2, pr.bottom + px(10)), "midtop")
+                hud.text(screen, tr("{n} bras levé(s)", n=nup), 26, (118, 255, 3), (W // 2, pr.bottom + px(10)), "midtop")
                 if left <= 0:
                     state = PHOTO if take_photo() else LOBBY
                     if state == PHOTO:
@@ -650,7 +652,7 @@ def _run_game(disp, sess, song, n, log_path, started):
                     screen.blit(m, mr)
                     pygame.draw.rect(screen, hud.pcolor(sel.index(i)), mr, px(2), border_radius=px(4))
             pygame.draw.rect(screen, (255, 255, 255), pr, px(2), border_radius=px(6))
-            hud.text(screen, f"{len(sel)} joueur(s) · clic : changer de coach · clic droit : retirer / ajouter · ← / → : décaler",
+            hud.text(screen, tr("{n} joueur(s) · clic : changer de coach · clic droit : retirer / ajouter · ← / → : décaler", n=len(sel)),
                      18, (220, 220, 235), (W // 2, pr.bottom + px(8)), "midtop", bold=False)
             for k, lab, r in L["btns"]:
                 col = {"redo": (200, 200, 215), "same": (255, 215, 64), "start": (118, 255, 3)}[k]
@@ -672,10 +674,10 @@ def _run_game(disp, sess, song, n, log_path, started):
                 if c != cmap[0]:
                     cmap, ccolors = [c], hud.coach_colors(coach.n, [c])
             stable_since = (stable_since or now) if ok else None
-            msg = (f"Placez-vous côte à côte, corps entier visible (pieds compris) — {full}/{n} joueur(s)")
+            msg = tr("Placez-vous côte à côte, corps entier visible (pieds compris) — {full}/{n} joueur(s)", full=full, n=n)
             hud.text(screen, msg, 26, (118, 255, 3) if ok else (255, 255, 255), (W // 2, px(610)), "center")
             if coach.n > 1:
-                hud.text(screen, "← / → : changer de coach", 20, (200, 200, 215), (W // 2, px(648)), "center", bold=False)
+                hud.text(screen, tr("← / → : changer de coach"), 20, (200, 200, 215), (W // 2, px(648)), "center", bold=False)
             if stable_since and now - stable_since > 1.5:
                 worker.lock()
             if worker.locked:
@@ -686,9 +688,9 @@ def _run_game(disp, sess, song, n, log_path, started):
             hud.coach_thumbs_row(screen, L["thumbs"], fx, ccolors, L["row"])
             hud.webcam(screen, frame, poses, L["cam"], cfg.kpt_conf)
             if coach.n > 1 and not group:
-                hud.text(screen, "← / → : changer de coach", 20, (200, 200, 215), (W // 2, px(648)), "center", bold=False)
+                hud.text(screen, tr("← / → : changer de coach"), 20, (200, 200, 215), (W // 2, px(648)), "center", bold=False)
             elif group:
-                hud.text(screen, "Restez à peu près à votre place !", 24, (255, 255, 255), (W // 2, px(610)), "center")
+                hud.text(screen, tr("Restez à peu près à votre place !"), 24, (255, 255, 255), (W // 2, px(610)), "center")
             left = 5.0 - (now - countdown_t0)
             hud.text(screen, str(max(1, int(left) + 1)), 160, (255, 255, 255), (W // 2, H // 2), "center")
             if left <= 0:
@@ -774,20 +776,20 @@ def _run_game(disp, sess, song, n, log_path, started):
             hud.text(screen, f"{tick.get_fps():.0f} fps · pose {worker.infer_ms:.0f} ms", 14,
                      (180, 180, 190), (W - px(10), px(12)), "topright", bold=False)
             if state == RESULTS:
-                hint = "Entrée : highlights · Échap : menu" if hl_ok() else "Entrée : retour"
+                hint = tr("Entrée : highlights · Échap : menu") if hl_ok() else tr("Entrée : retour")
                 if group:
                     hud.group_results(screen, scores, team, titles, hint)
                 else:
                     hud.results(screen, scores, records, hint)
                 if hl_ok():
-                    draw_button(screen, "Voir les highlights", hl_button(W, H), (118, 255, 3))
+                    draw_button(screen, tr("Voir les highlights"), hl_button(W, H), (118, 255, 3))
             elif pause_sel is not None:
                 draw_pause(screen, pause_sel)
             elif resume_at is not None:
                 hud.text(screen, str(int(resume_at - now) + 1), 160, (255, 255, 255), (W // 2, H // 2), "center")
 
         if state not in (RESULTS, HILITE) and now - cam.latest()[2] > 2.0:     # plus d'image depuis 2 s : câble débranché ?
-            hud.tag(screen, "Caméra perdue : vérifie le câble (reconnexion automatique)", 26, (255, 90, 90),
+            hud.tag(screen, tr("Caméra perdue : vérifie le câble (reconnexion automatique)"), 26, (255, 90, 90),
                     (W // 2, H // 2 - px(120)), "center")
         pygame.display.flip()
         tick.tick(min(cfg.render_fps, cfg.fps_cap) if cfg.fps_cap else cfg.render_fps)

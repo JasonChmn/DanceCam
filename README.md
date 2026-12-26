@@ -1,32 +1,36 @@
+**English** | [Français](README.fr.md)
+
 # WebcamDance
 
 ```
-.venv/bin/python -m webcamdance              # lancer le jeu (--fullscreen pour le plein écran)
+.venv/bin/python -m webcamdance              # start the game (--fullscreen for full screen)
 ```
 
-Jeu de danse à la webcam, de 1 à 4 joueurs (ou en groupe jusqu'à 8), sans manette ni capteur : on danse face à l'écran en imitant
-le ou les danseurs d'une vidéo, et le jeu note chaque mouvement.
+A webcam dance game for 1 to 4 players (or a group of up to 8), with no controller or sensor: you dance in
+front of the screen, copying the dancer(s) in a video, and the game scores every move.
 
-N'importe quelle vidéo de chorégraphie peut devenir une chanson jouable : dance practice K-pop, clip,
-tutoriel, cours de danse… Il suffit d'un lien (vidéo ou playlist YouTube) :
-- **Import** : téléchargement, détection automatique du début et de la fin de la danse, repérage des
-  danseurs « coachs » (1 à 4) et extraction hors ligne de leur squelette image par image avec YOLO-pose,
-  recadrage de la vidéo sur les coachs.
-- **En jeu** : la webcam est analysée en temps réel (YOLO-pose sur GPU), chaque joueur est suivi et associé
-  à un coach, puis comparé à lui par l'orientation des membres, avec une tolérance de décalage et un poids
-  plus fort sur les membres en mouvement. Chaque mouvement est jugé de PERFECT à MISS.
+Any choreography video can become a playable song: K-pop dance practice, music video, tutorial, dance
+class… All it takes is a link (YouTube video or playlist):
+- **Import**: download, automatic detection of where the dance starts and ends, identification of the
+  "coach" dancers (1 to 4), offline frame-by-frame extraction of their skeletons with YOLO-pose, and
+  cropping of the video around the coaches.
+- **In game**: the webcam is analysed in real time (YOLO-pose on GPU). Each player is tracked, matched to a
+  coach, then compared to them by limb orientation, with some timing tolerance and more weight on the limbs
+  that are moving. Every move is judged from PERFECT to MISS.
 
-Aucune vidéo n'est fournie avec le projet : chacun importe les siennes.
+No videos are provided with the project: everyone imports their own.
+
+The game is available in French and English: click a flag at the top of the menu, or press L.
 
 ```
 cd ~/Documents/perso/danceCam/webcamdance
 
-.venv/bin/python -m webcamdance                                        # lancer le jeu (--fullscreen)
-.venv/bin/python -m webcamdance.import_list liste_chansons_link.txt     # importer la liste (3 en parallèle, 1 si GPU < 8 Go ; --jobs N)
-.venv/bin/python -m webcamdance.import_list --retry-failed             # retenter les échecs
-.venv/bin/python -m webcamdance.import_song "https://www.youtube.com/watch?v=..."   # importer une vidéo
+.venv/bin/python -m webcamdance                                        # start the game (--fullscreen)
+.venv/bin/python -m webcamdance.import_list liste_chansons_link.txt     # import the list (3 in parallel, 1 if GPU < 8 GB; --jobs N)
+.venv/bin/python -m webcamdance.import_list --retry-failed             # retry failed imports
+.venv/bin/python -m webcamdance.import_song "https://www.youtube.com/watch?v=..."   # import one video
 ```
-Windows : `.venv\Scripts\python` au lieu de `.venv/bin/python`.
+Windows: `.venv\Scripts\python` instead of `.venv/bin/python`.
 
 ## Installation (Python 3.11)
 ```
@@ -36,72 +40,71 @@ python -m venv .venv
 ```
 
 ## Windows
-1. Pilote NVIDIA à jour.
-2. Copier le dossier du projet (sans `.venv/`), avec `songs/` pour garder les chansons importées
-   (clé USB exFAT ou Syncthing ; `songs/_cache` inutile).
-3. Double-cliquer `installer.bat` : installe uv, Python 3.11, PyTorch CUDA et les dépendances, vérifie le
-   GPU, crée le raccourci WebcamDance sur le Bureau, propose les diagnostics webcam / GPU.
-4. Jouer : `jouer.bat` ou le raccourci.
+1. Up-to-date NVIDIA driver.
+2. Copy the project folder (without `.venv/`), including `songs/` to keep imported songs
+   (exFAT USB stick or Syncthing; `songs/_cache` is not needed).
+3. Double-click `installer.bat`: it installs uv, Python 3.11, CUDA PyTorch and the dependencies, checks the
+   GPU, creates the WebcamDance desktop shortcut and offers to run the webcam / GPU diagnostics.
+4. Play: `jouer.bat` or the shortcut.
 
-Sans carte NVIDIA, l'installation continue (après confirmation) avec PyTorch pour processeur : la
-qualité de détection s'adapte (moyenne ou basse), les imports sont lents (mieux : importer sur un PC
-équipé et copier `songs/`).
+Without an NVIDIA card, installation continues (after confirmation) with the CPU build of PyTorch: detection
+quality adapts (medium or low) and imports are slow (better: import on a PC that has one and copy `songs/`).
 
-Sur 6 Go de VRAM, `import_list` fait 1 import à la fois par défaut. TensorRT : exporter le `.engine` sur
-la machine qui joue (lié au GPU), après `pip install tensorrt`.
+With 6 GB of VRAM, `import_list` runs 1 import at a time by default. TensorRT: export the `.engine` on the
+machine used to play (it is tied to the GPU), after `pip install tensorrt`.
 
 ---
 ---
 
-## Plus de détails
+## More details
 
-Jeu de danse webcam, 1–4 joueurs, mode groupe 5-8. Cible : Windows + RTX 3060 6 Go (développé et testé sous Linux).
-ffmpeg est fourni par `imageio-ffmpeg` (rien à installer). Torch : `cu124` suffit hors GPU RTX 50xx.
+Webcam dance game, 1–4 players, group mode 5-8. Target: Windows + RTX 3060 6 GB (developed and tested on Linux).
+ffmpeg is provided by `imageio-ffmpeg` (nothing to install). Torch: `cu124` is enough except on RTX 50xx GPUs.
 
-### Jouer
+### Playing
 ```
-python -m webcamdance --fullscreen         # ou F11 en jeu ; --window 1920x1080, --fps 60
+python -m webcamdance --fullscreen         # or F11 in game; --window 1920x1080, --fps 60
 ```
-Menu : ↑/↓ choisir · Entrée jouer · 1-4 joueurs, 5 groupe · A ajouter (coller un ou plusieurs liens / une
-playlist, Ctrl+V) · Suppr supprimer · Échap quitter.
-En jeu : Espace ou Échap pause (Reprendre · Recommencer · Retour au menu ; aussi si on quitte la fenêtre) ·
-S squelettes coach · P pictos · ←/→ changer de coach (calibration).
-Fin de partie : Entrée = highlights, le meilleur et le pire passage (durée réglable 5-10 s, menu R) rejoués
-avec la musique ; chacun, ou la partie entière, s'enregistre en MP4 dans `clips/` (écran de jeu en haut,
-caméra avec les jugements en bas, musique). Rien n'est gardé sans clic sur « Enregistrer ».
+Menu: ↑/↓ select · Enter play · 1-4 players, 5 group · A add (paste one or more links / a playlist,
+Ctrl+V) · L language · Del delete · Esc quit.
+In game: Space or Esc pause (Resume · Restart · Back to menu; also when the window loses focus) ·
+S coach skeletons · P pictograms · ←/→ change coach (calibration).
+End of game: Enter = highlights, the best and worst passages (length adjustable 5-10 s, R menu) replayed with
+the music; each one, or the whole game, can be saved as MP4 in `clips/` (game screen on top, camera with
+judgements below, music). Nothing is kept unless you click "Save".
 
-### Importer
-`import_list` : déjà importées sautées, liste consommée au fur et à mesure, journal dans `logs/`,
-échecs dans `logs/import_echecs.txt`. Options : `--jobs N` (imports simultanés, 3 par défaut),
-`--max-downloads N` (téléchargements YouTube simultanés, 2 par défaut), `--keep-list`,
-`--cookies-from-browser firefox` (si YouTube bloque, anti-robot).
+### Importing
+`import_list`: already imported songs are skipped, the list is consumed as it goes, log in `logs/`,
+failures in `logs/import_echecs.txt`. Options: `--jobs N` (simultaneous imports, 3 by default),
+`--max-downloads N` (simultaneous YouTube downloads, 2 by default), `--keep-list`,
+`--cookies-from-browser firefox` (if YouTube's anti-bot check blocks you).
 ```
-python -m webcamdance.import_song URL1 URL2 ...                                   # lot (déjà importées sautées)
-python -m webcamdance.import_song --links-file liens.txt                          # un lien par ligne
+python -m webcamdance.import_song URL1 URL2 ...                                   # batch (already imported songs skipped)
+python -m webcamdance.import_song --links-file liens.txt                          # one link per line
 python -m webcamdance.import_song --playlist "https://www.youtube.com/playlist?list=..."
 ```
-Options `import_song` : `--start/--end` (bornes de la danse), `--no-trim`, `--coaches N`, `--keep-source`.
-Stockage : vidéo recadrée sur le bandeau des coachs, 720p H.264 (~30–40 Mo par chanson).
+`import_song` options: `--start/--end` (dance boundaries), `--no-trim`, `--coaches N`, `--keep-source`.
+Storage: video cropped to the band containing the coaches, 720p H.264 (~30–40 MB per song).
 
-### Outils
-- `tools/set_band.py songs/X --band Y0 Y1 --preview` : resserrer le bandeau affiché.
-- `tools/debug_overlay.py songs/X` : vidéo de contrôle avec squelettes coachs.
-- `tools/diag_webcam.py`, `tools/diag_inference.py`, `tools/diag_av.py` : diagnostics par brique.
-- `tools/bot_play.py songs/X [--players N --isolate --still --cam-song songs/Y]` : partie jouée par un
-  bot (la « webcam » rejoue la vidéo), pour tester sans danser.
-- `tools/analyze_log.py logs/<partie>.jsonl` : fps, latence, scores et décalages par move.
-- `tools/qa_soak.py [--rounds 2] [--window 1920x1080]` : banc « soirée » (~8 min, bot, rien à faire) :
-  enchaîne solo / 2-4 joueurs / groupe avec pause, Recommencer, abandon ; mesure fluidité, inférence,
-  fuites mémoire. À lancer sur la machine qui joue ; rapport dans `logs/qa_<date>/`.
+### Tools
+- `tools/set_band.py songs/X --band Y0 Y1 --preview`: tighten the displayed band.
+- `tools/debug_overlay.py songs/X`: check video with coach skeletons.
+- `tools/diag_webcam.py`, `tools/diag_inference.py`, `tools/diag_av.py`: per-component diagnostics.
+- `tools/bot_play.py songs/X [--players N --isolate --still --cam-song songs/Y]`: game played by a bot (the
+  "webcam" replays the video), to test without dancing.
+- `tools/analyze_log.py logs/<game>.jsonl`: fps, latency, scores and timing offsets per move.
+- `tools/qa_soak.py [--rounds 2] [--window 1920x1080]`: "party" soak test (~8 min, bot, hands-off): chains
+  solo / 2-4 players / group with pause, restart and quit; measures smoothness, inference and memory leaks.
+  Run it on the machine used to play; report in `logs/qa_<date>/`.
 
-### Réglages (webcamdance/config.py)
-- Qualité de détection (menu R) : `auto` mesure la machine au chargement du modèle et choisit haut
-  (yolo26s, 640), moyen (yolo26n, 640) ou bas (yolo26n, 480, affichage 30 i/s). `--model` l'ignore.
-- `cam_latency` / `--latency-ms` : si les jugements semblent en retard/avance.
-- `judgements` : seuils calés sur le bot (imitation parfaite ≈ 94 % PERFECT, danse fausse ≈ 74 % MISS).
-- TensorRT : `yolo export model=yolo26s-pose.pt format=engine half=True dynamic=True imgsz=960` puis
-  `--model yolo26s-pose.engine`. `dynamic=True` obligatoire : le jeu utilise 640, et 960 en mode groupe
-  (un `.engine` à taille fixe refuse l'autre taille ; `imgsz` = taille maximale).
+### Settings (webcamdance/config.py)
+- Detection quality (R menu): `auto` benchmarks the machine when the model loads and picks high
+  (yolo26s, 640), medium (yolo26n, 640) or low (yolo26n, 480, 30 fps display). `--model` bypasses it.
+- `cam_latency` / `--latency-ms`: if judgements feel late/early.
+- `judgements`: thresholds calibrated on the bot (perfect imitation ≈ 94% PERFECT, wrong dance ≈ 74% MISS).
+- TensorRT: `yolo export model=yolo26s-pose.pt format=engine half=True dynamic=True imgsz=960` then
+  `--model yolo26s-pose.engine`. `dynamic=True` is mandatory: the game uses 640, and 960 in group mode
+  (a fixed-size `.engine` rejects the other size; `imgsz` = maximum size).
 
 ### Tests
 ```
