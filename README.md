@@ -2,8 +2,6 @@
 
 # WebcamDance
 
-**[Game page: how it works](https://jasonchmn.github.io/webcamdance/)**
-
 ![WebcamDance: the coach on the left, the player on the right with their skeleton and judgements](docs/demo.gif)
 
 <sub>Dance video: [RDNE Stock project (Pexels)](https://www.pexels.com/video/woman-dancing-on-the-sidewalk-8929211/)</sub>
@@ -129,3 +127,7 @@ Storage: video cropped to the band containing the coaches, 720p H.264 (~30–40 
 ```
 python -m pytest tests
 ```
+
+---
+
+[Game page: how it works](https://jasonchmn.github.io/webcamdance/)
